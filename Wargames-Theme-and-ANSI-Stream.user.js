@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wargames - Theme and ANSI Art Stream
 // @namespace    wargames.local
-// @version      3.11.35
+// @version      3.11.36
 // @description  Wargames theme and ANSI stream for Claude Code; native Claude mascot preserved. Colours panel: Option/Alt+Shift+C; picker: Option/Alt+Shift+P.
 // @match        https://claude.ai/*
 // @updateURL    https://raw.githubusercontent.com/jackwalsh88/terminal/main/Wargames-Theme-and-ANSI-Stream.user.js
@@ -555,6 +555,12 @@ html:not(#wg-a):not(#wg-b):not(#wg-c) .epitaxy-chat-panel-body div[class*="--cha
    192px = feed WIDTH 160 + MARGIN 16 on both sides, same as --session-rail-end. */
 html[data-wargames-feed-shown]:not([data-wargames-rail-open]):not(#wg-a):not(#wg-b):not(#wg-c) .epitaxy-chat-panel-body div[class*="--chat-column-gutter-start"] {
   margin-inline-end: 192px !important;
+}
+/* 3.11.36: the composer dock (input bar + model / usage row) sits outside the chat panel
+   body, so the gutter rule above never reached it and the input bar ran under the feed.
+   Same 192px reserve as the transcript. */
+html[data-wargames-feed-shown]:not([data-wargames-rail-open]):not(#wg-a):not(#wg-b):not(#wg-c) div[class*="--chat-column-gutter-start"]:not(.epitaxy-chat-panel-body *) {
+  width: calc(100% - 192px) !important;
 }
 html:not(#wg-a):not(#wg-b):not(#wg-c) div[class*="pe-[calc(var(--session-rail-w)"] {
   padding-inline-start: 0 !important;
@@ -3881,35 +3887,6 @@ button[data-wargames-usage]::before {
     return nudge;
   }
 
-  // 3.11.34: Claude's composer footer (model / effort / usage ring) now runs out
-  // to the right edge, under the feed's column, so the feed covered it. Probe the
-  // bottom of the feed's column for any small page element (not our own UI, not
-  // big containers) and end the feed 8px above the highest one found.
-  // 3.11.35: only count things that are actually drawn. 3.11.34 also counted an
-  // invisible wrapper above the composer and cut the feed ~250px short.
-  function drawn(node) {
-    if (/^(BUTTON|INPUT|TEXTAREA|SELECT|svg|IMG)$/.test(node.tagName) || node.isContentEditable) return true;
-    if (!node.childElementCount && node.textContent.trim()) return true;
-    const cs = getComputedStyle(node);
-    if (cs.visibility === 'hidden' || +cs.opacity === 0) return false;
-    const bg = cs.backgroundColor;
-    if (bg && bg !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(bg)) return true;
-    return parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none';
-  }
-  function feedBottom(feedLeft) {
-    let lower = innerHeight - BOTTOM;
-    const xs = [feedLeft + 12, feedLeft + WIDTH / 2, feedLeft + WIDTH - 12];
-    for (let y = Math.max(TOP + 200, innerHeight - 240); y < innerHeight - 2; y += 6) {
-      for (const x of xs) {
-        const hit = document.elementsFromPoint(x, y).find(node =>
-          node !== document.documentElement && node !== document.body &&
-          node !== host && node !== crtOverlay && !host.contains(node) &&
-          node.getBoundingClientRect().height < 160 && drawn(node));
-        if (hit) return Math.max(TOP + 200, Math.min(lower, y - 8));
-      }
-    }
-    return lower;
-  }
   let lastFeedHeight = 0;
 
   function checkSpace() {
@@ -3935,7 +3912,7 @@ button[data-wargames-usage]::before {
       }
     }
     const planOpen = document.documentElement.hasAttribute('data-wargames-plan-open');
-    const lower = feedBottom(feedLeft);
+    const lower = innerHeight - BOTTOM;
     const editor = document.querySelector('[data-cds="ChatComposerEditor"]');
     syncPromptChevron(editor);
     // 3.11.33: Claude now lays the column out itself with the activity panel off
