@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wargames - Theme and ANSI Art Stream
 // @namespace    wargames.local
-// @version      3.11.34
+// @version      3.11.35
 // @description  Wargames theme and ANSI stream for Claude Code; native Claude mascot preserved. Colours panel: Option/Alt+Shift+C; picker: Option/Alt+Shift+P.
 // @match        https://claude.ai/*
 // @updateURL    https://raw.githubusercontent.com/jackwalsh88/terminal/main/Wargames-Theme-and-ANSI-Stream.user.js
@@ -3885,6 +3885,17 @@ button[data-wargames-usage]::before {
   // to the right edge, under the feed's column, so the feed covered it. Probe the
   // bottom of the feed's column for any small page element (not our own UI, not
   // big containers) and end the feed 8px above the highest one found.
+  // 3.11.35: only count things that are actually drawn. 3.11.34 also counted an
+  // invisible wrapper above the composer and cut the feed ~250px short.
+  function drawn(node) {
+    if (/^(BUTTON|INPUT|TEXTAREA|SELECT|svg|IMG)$/.test(node.tagName) || node.isContentEditable) return true;
+    if (!node.childElementCount && node.textContent.trim()) return true;
+    const cs = getComputedStyle(node);
+    if (cs.visibility === 'hidden' || +cs.opacity === 0) return false;
+    const bg = cs.backgroundColor;
+    if (bg && bg !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(bg)) return true;
+    return parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none';
+  }
   function feedBottom(feedLeft) {
     let lower = innerHeight - BOTTOM;
     const xs = [feedLeft + 12, feedLeft + WIDTH / 2, feedLeft + WIDTH - 12];
@@ -3893,7 +3904,7 @@ button[data-wargames-usage]::before {
         const hit = document.elementsFromPoint(x, y).find(node =>
           node !== document.documentElement && node !== document.body &&
           node !== host && node !== crtOverlay && !host.contains(node) &&
-          node.getBoundingClientRect().height < 160);
+          node.getBoundingClientRect().height < 160 && drawn(node));
         if (hit) return Math.max(TOP + 200, Math.min(lower, y - 8));
       }
     }
