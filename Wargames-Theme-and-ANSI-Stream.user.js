@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Wargames - Theme and ANSI Art Stream
 // @namespace    wargames.local
-// @version      3.11.33
+// @version      3.11.34
 // @description  Wargames theme and ANSI stream for Claude Code; native Claude mascot preserved. Colours panel: Option/Alt+Shift+C; picker: Option/Alt+Shift+P.
 // @match        https://claude.ai/*
 // @updateURL    https://raw.githubusercontent.com/jackwalsh88/terminal/main/Wargames-Theme-and-ANSI-Stream.user.js
@@ -3881,6 +3881,26 @@ button[data-wargames-usage]::before {
     return nudge;
   }
 
+  // 3.11.34: Claude's composer footer (model / effort / usage ring) now runs out
+  // to the right edge, under the feed's column, so the feed covered it. Probe the
+  // bottom of the feed's column for any small page element (not our own UI, not
+  // big containers) and end the feed 8px above the highest one found.
+  function feedBottom(feedLeft) {
+    let lower = innerHeight - BOTTOM;
+    const xs = [feedLeft + 12, feedLeft + WIDTH / 2, feedLeft + WIDTH - 12];
+    for (let y = Math.max(TOP + 200, innerHeight - 240); y < innerHeight - 2; y += 6) {
+      for (const x of xs) {
+        const hit = document.elementsFromPoint(x, y).find(node =>
+          node !== document.documentElement && node !== document.body &&
+          node !== host && node !== crtOverlay && !host.contains(node) &&
+          node.getBoundingClientRect().height < 160);
+        if (hit) return Math.max(TOP + 200, Math.min(lower, y - 8));
+      }
+    }
+    return lower;
+  }
+  let lastFeedHeight = 0;
+
   function checkSpace() {
     const codeRoute = /^\/code(?:\/|$)/.test(location.pathname);
     themeStyle.disabled = !codeRoute;
@@ -3904,7 +3924,7 @@ button[data-wargames-usage]::before {
       }
     }
     const planOpen = document.documentElement.hasAttribute('data-wargames-plan-open');
-    const lower = innerHeight - BOTTOM;
+    const lower = feedBottom(feedLeft);
     const editor = document.querySelector('[data-cds="ChatComposerEditor"]');
     syncPromptChevron(editor);
     // 3.11.33: Claude now lays the column out itself with the activity panel off
@@ -3934,7 +3954,9 @@ button[data-wargames-usage]::before {
     document.documentElement.toggleAttribute('data-wargames-rail-open', allowed && railPresent);
     const wasShown = shown;
     shown = allowed;
-    if (shown && !wasShown) rebuild();
+    const feedHeight = Math.max(0, lower - TOP);
+    if (shown && (!wasShown || feedHeight !== lastFeedHeight)) rebuild();
+    lastFeedHeight = feedHeight;
     updatePlayback();
   }
 
